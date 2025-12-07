@@ -1,0 +1,208 @@
+---
+title: "Final Assignment"
+author: "Erin Chandler"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Load Libraries
+```{r}
+library(ggplot2)
+library(dplyr)
+library(tidyverse)
+library(purrr)
+library(broom)
+```
+## Check Location
+```{r}
+getwd()
+list.files()
+```
+
+## Loading Dataset; Setting Original dataset
+
+```{r}
+df_raw <- read.csv("retail_store_sales_for_final_project.csv")
+df <- df_raw  
+head (df)
+```
+## Data Structure
+```{r} 
+head(df) 
+summary(df) 
+str(df)
+```
+## ID Missing Values
+```{r}
+
+# The number of missing values in the dataset
+sum(is.na(df))
+
+# Missing values by column (counts)
+colSums(is.na(df))
+
+# How many rows have at least one missing value?
+sum(!complete.cases(df))
+
+```
+## Handle Missing Values 
+```{r}
+df_clean <- na.omit(df)
+
+#How may rows removed
+original_n <- nrow(df)
+clean_n    <- nrow(df_clean)
+rows_removed <- original_n - clean_n
+
+original_n
+clean_n
+rows_removed
+
+#Inspect clean data
+str(df_clean)
+summary(df_clean)
+
+```
+##Descriptive Statistics
+```{r}
+df_clean %>% 
+  summarise(
+    mean_price = mean(Price.Per.Unit),
+    median_price = median(Price.Per.Unit),
+    sd_price = sd(Price.Per.Unit),
+    
+    mean_qty = mean(Quantity),
+    median_qty = median(Quantity),
+    sd_qty = sd(Quantity),
+    
+    mean_total = mean(Total.Spent),
+    median_total = median(Total.Spent),
+    sd_total = sd(Total.Spent)
+  )
+```
+##Frequency Tables
+```{r}
+table(df_clean$Category)
+table(df_clean$Payment.Method)
+table(df_clean$Location)
+table(df_clean$Discount.Applied)
+
+df_clean %>% 
+  count(Category) %>% 
+  mutate(proportion = n / sum(n))
+```
+
+##Visualizations and Exploratory Data Analysis
+```{r}
+df_clean <- df_clean %>% 
+  mutate(
+    Transaction.Date = as.Date(Transaction.Date),   # parse dates
+    Category        = factor(Category),
+    Payment.Method  = factor(Payment.Method),
+    Location        = factor(Location),
+    Discount.Applied = factor(Discount.Applied)
+  )
+#Histogram of total spending per transaction
+ggplot(df_clean, aes(x = Total.Spent)) +
+  geom_histogram(bins = 30) +
+  labs(
+    title = "Distribution of Total Spending per Transaction",
+    x = "Total Spent",
+    y = "Number of Transactions"
+  )
+
+#Boxplot of total spending by category
+ggplot(df_clean, aes(x = Category, y = Total.Spent)) +
+  geom_boxplot() +
+  labs(
+    title = "Total Spending by Product Category",
+    x = "Category",
+    y = "Total Spent"
+  ) +
+  coord_flip()   # flips axes so long category names are readable
+
+#SCatterplot of quantity vs total spent 
+ggplot(df_clean, aes(x = Quantity, y = Total.Spent)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(method = "lm", se = FALSE, color = "blue") +
+  labs(
+    title = "Quantity vs Total Spending",
+    x = "Quantity",
+    y = "Total Spent"
+  )
+
+#Scatterplot of price per unit vs total spent 
+ggplot(df_clean, aes(x = Price.Per.Unit, y = Total.Spent)) +
+  geom_point(alpha = 0.4) +
+  geom_smooth(method = "lm", se = FALSE, color = "darkgreen") +
+  labs(
+    title = "Price per Unit vs Total Spending",
+    x = "Price Per Unit",
+    y = "Total Spent"
+  )
+
+
+```
+##Regression Model
+##Research Question 1:  What factors predict how much a customer spends per transaction?
+```{r}
+model <- lm(Total.Spent ~ Quantity + Price.Per.Unit + Category + Discount.Applied, data = df_clean)
+summary(model)
+```
+## Hypothesis Testing
+##Research Question 2:  Do customers buy more items when a discount is applied?
+```{r}
+#Boxplot - Quantity by discount status
+ggplot(df_clean, aes(x = Discount.Applied, y = Quantity)) +
+  geom_boxplot(fill = "lightblue") +
+  labs(
+    title = "Quantity Purchased With vs Without Discount",
+    x = "Discount Applied?",
+    y = "Quantity Purchased"
+  )
+
+#Mean Plot
+df_clean %>%
+  group_by(Discount.Applied) %>%
+  summarise(
+    mean_qty = mean(Quantity),
+    sd_qty = sd(Quantity),
+    n = n(),
+    se = sd_qty / sqrt(n)
+  ) %>%
+  ggplot(aes(x = Discount.Applied, y = mean_qty)) +
+  geom_point(size = 4) +
+  geom_errorbar(aes(ymin = mean_qty - se, ymax = mean_qty + se), width = 0.2) +
+  labs(
+    title = "Mean Quantity Purchased by Discount Status",
+    x = "Discount Applied?",
+    y = "Mean Quantity"
+  )
+
+```
+##Hypothesis Testing 
+```{r}
+# Make a clean copy for this specific test
+df_ttest <- df_clean %>%
+  dplyr::filter(!is.na(Quantity),
+                !is.na(Discount.Applied)) %>%
+  dplyr::mutate(
+    Discount.Applied = trimws(Discount.Applied),           # remove spaces
+    Discount.Applied = factor(Discount.Applied),           # make it a factor
+    Discount.Applied = droplevels(Discount.Applied)        # drop unused levels
+  )
+
+# Check what we actually have now
+levels(df_ttest$Discount.Applied)
+table(df_ttest$Discount.Applied)
+
+#t-test
+qty_discount  <- df_ttest$Quantity[df_ttest$Discount.Applied == "True"]
+qty_nodiscount <- df_ttest$Quantity[df_ttest$Discount.Applied == "False"]
+
+t.test(qty_discount, qty_nodiscount, alternative = "greater")
+
+```
